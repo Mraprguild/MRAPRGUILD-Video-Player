@@ -1,5 +1,9 @@
 # MRAPRGUILD Video Player Pro
-Native Android Media3 player, v1.0.0 initial implementation.
+Native Android Media3 player, v2.0.0 Cinema Edition.
+
+UI redesign (red/black cinema theme): splash with loader, Home (Videos/Audio/Online/Favorites tiles, Recently Played with resume progress), Videos list with All/Movies/Series/Clips chips, thumbnails and 4K/FHD/HD badges, grouped Settings, landscape player overlay (brightness and volume sliders, lock, double-tap and 10 s seek, PiP, rotate), 10-band-style equalizer card with presets (uses the device's real band count), and a real-time audio/video info card.
+
+Notes: Movies/Series/Clips are a file-name and duration heuristic. HDR badge appears only when the stream reports HDR10/HLG. Brightness acts on this app's window only.
 
 Features: local document picker, HTTPS and RTSP streams, HLS/DASH, playback progress and estimated bandwidth, audio/video/subtitle track selection, external subtitles, device equalizer, speed, resume, sleep timer, cinema mode (long press video to exit), PiP and seek controls.
 
