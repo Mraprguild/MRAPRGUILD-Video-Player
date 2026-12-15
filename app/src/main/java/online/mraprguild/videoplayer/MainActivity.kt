@@ -77,6 +77,105 @@ class MainActivity : ComponentActivity() {
     private var subtitle: Uri? = null
     private var eq: Equalizer? = null
     private var bassEffect: BassBoost? = null
+    private var fallbackDialog: android.app.Dialog? = null
+    private var fallbackPlayer: org.videolan.libvlc.MediaPlayer? = null
+    private var fallbackAttempted = false
+
+    private fun startFallback(uri: Uri, position: Long): Boolean {
+        if (fallbackAttempted || isFinishing || isDestroyed) return false
+        fallbackAttempted = true
+        var core: org.videolan.libvlc.LibVLC? = null
+        var engine: org.videolan.libvlc.MediaPlayer? = null
+        var dialog: android.app.Dialog? = null
+        try {
+            player.pause()
+            core = org.videolan.libvlc.LibVLC(this, arrayListOf<String>())
+            val vlc = org.videolan.libvlc.MediaPlayer(core)
+            engine = vlc
+            val layout = org.videolan.libvlc.util.VLCVideoLayout(this)
+            val panel = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL; setBackgroundColor(Color.BLACK) }
+            panel.addView(label("LibVLC • "+titleFor(uri), 16f, Color.WHITE, true))
+            panel.addView(layout, lin(MATCH, 0, 1f))
+            val controls = android.widget.LinearLayout(this)
+            val timeline = SeekBar(this).apply { max = 1000 }
+            val status = label("Opening secondary engine…", 12f, Color.WHITE)
+            panel.addView(status)
+            panel.addView(timeline)
+            val d = android.app.Dialog(this, android.R.style.Theme_Material_NoActionBar_Fullscreen)
+            dialog = d
+            controls.addView(iconButton("←") { d.dismiss() })
+            controls.addView(iconButton("−10") { vlc.time = (vlc.time - 10000).coerceAtLeast(0) })
+            controls.addView(iconButton("▶/Ⅱ") { if (vlc.isPlaying) vlc.pause() else vlc.play() })
+            controls.addView(iconButton("+10") { if (vlc.length > 0) vlc.time = (vlc.time + 10000).coerceAtMost(vlc.length) })
+            panel.addView(controls)
+            d.setContentView(panel)
+            val lib = core
+            var closed = false
+            var pendingSeek = position.coerceAtLeast(0)
+            var dragging = false
+            val tick = object : Runnable {
+                override fun run() {
+                    if (closed) return
+                    val length = vlc.length
+                    val time = vlc.time.coerceAtLeast(0)
+                    if (!dragging && length > 0) timeline.progress = (time.toDouble() / length * 1000).toInt().coerceIn(0,1000)
+                    status.text = "LibVLC  •  "+PlaybackMath.time(time)+" / "+PlaybackMath.time(length)
+                    handler.postDelayed(this, 500)
+                }
+            }
+            timeline.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {}
+                override fun onStartTrackingTouch(bar: SeekBar) { dragging = true }
+                override fun onStopTrackingTouch(bar: SeekBar) { if (vlc.length > 0) vlc.time = vlc.length * bar.progress / 1000; dragging = false }
+            })
+            d.setOnDismissListener {
+                if (!closed) {
+                    closed = true
+                    handler.removeCallbacks(tick)
+                    prefs.edit().putString("last",uri.toString()).putLong("pos:$uri",vlc.time.coerceAtLeast(0)).putLong("dur:$uri",vlc.length.coerceAtLeast(0)).apply()
+                    vlc.setEventListener(null)
+                    vlc.stop()
+                    vlc.detachViews()
+                    vlc.release()
+                    lib.release()
+                    fallbackPlayer = null
+                    fallbackDialog = null
+                    if (!isFinishing && !isDestroyed) leavePlayer()
+                }
+            }
+            vlc.setEventListener { event ->
+                runOnUiThread {
+                    if (!closed) when (event.type) {
+                        org.videolan.libvlc.MediaPlayer.Event.Playing -> { if (pendingSeek > 0 && vlc.isSeekable) { vlc.time = pendingSeek; pendingSeek = 0 } }
+                        org.videolan.libvlc.MediaPlayer.Event.EncounteredError -> { toast("LibVLC could not play this media"); d.dismiss() }
+                        else -> {}
+                    }
+                }
+            }
+            fallbackDialog = d
+            fallbackPlayer = vlc
+            d.show()
+            vlc.attachViews(layout, null, false, false)
+            val media = org.videolan.libvlc.Media(lib, uri)
+            try { vlc.media = media } finally { media.release() }
+            vlc.play()
+            handler.post(tick)
+            return true
+        } catch (e: Exception) {
+            if (dialog?.isShowing == true) dialog.dismiss() else {
+                runCatching { engine?.release() }
+                runCatching { core?.release() }
+            }
+            fallbackDialog = null
+            fallbackPlayer = null
+            return false
+        } catch (e: LinkageError) {
+            runCatching { engine?.release() }
+            runCatching { core?.release() }
+            return false
+        }
+    }
+
     private var generation = 0
     private val stopPlayback = Runnable { player.pause() }
 
@@ -138,6 +237,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        fallbackPlayer?.pause()
         save()
         if (Build.VERSION.SDK_INT < 24 || !isInPictureInPictureMode) player.pause()
     }
@@ -148,6 +248,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        fallbackDialog?.dismiss()
         handler.removeCallbacksAndMessages(null)
         splash?.cancel()
         playerScreen.onHide()
@@ -175,7 +276,9 @@ class MainActivity : ComponentActivity() {
         player.setHandleAudioBecomingNoisy(true)
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
-                if (isFinishing) return
+                if (isFinishing || fallbackPlayer != null) return
+                val uri = current
+                if (uri != null && error.errorCode in 3000..4999 && startFallback(uri, player.currentPosition)) return
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("Playback unavailable")
                     .setMessage(error.errorCodeName)
@@ -202,7 +305,9 @@ class MainActivity : ComponentActivity() {
     }
 
     fun open(uri: Uri, name: String? = null) {
+        fallbackDialog?.dismiss()
         save()
+        fallbackAttempted = false
         bandwidth = 0
         decoder = ""
         subtitle = null
@@ -239,6 +344,7 @@ class MainActivity : ComponentActivity() {
 
     private fun save() {
         val uri = current ?: return
+        if (fallbackPlayer != null || fallbackAttempted) return
         val duration = player.duration
         prefs.edit()
             .putString("last", uri.toString())
@@ -568,6 +674,8 @@ class MainActivity : ComponentActivity() {
     }
 
     fun refreshPlayerPrefs() = playerScreen.applyPrefs()
+
+    fun chooseEngine() = menu("Playback engine", listOf("Media3 (default)" to { current?.let { open(it) } }, "LibVLC (secondary)" to { current?.let { fallbackAttempted = false; if (!startFallback(it, player.currentPosition)) toast("LibVLC unavailable") } }))
 
     fun showPlayerSettings() = PlayerSettingsDialog(this).show()
 
