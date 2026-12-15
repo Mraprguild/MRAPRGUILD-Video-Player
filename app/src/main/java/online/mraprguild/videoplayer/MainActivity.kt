@@ -77,6 +77,7 @@ class MainActivity : ComponentActivity() {
     private var subtitle: Uri? = null
     private var eq: Equalizer? = null
     private var bassEffect: BassBoost? = null
+    private var boostEffect: android.media.audiofx.LoudnessEnhancer? = null
     private var fallbackDialog: android.app.Dialog? = null
     private var fallbackPlayer: org.videolan.libvlc.MediaPlayer? = null
     private var fallbackAttempted = false
@@ -273,13 +274,14 @@ class MainActivity : ComponentActivity() {
             }
         })
         player.setAudioAttributes(AudioAttributes.DEFAULT, true)
+        applyRepeat()
         player.setHandleAudioBecomingNoisy(true)
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 if (isFinishing || fallbackPlayer != null) return
                 val uri = current
                 if (uri != null && error.errorCode in 3000..4999 && startFallback(uri, player.currentPosition)) return
-                AlertDialog.Builder(this@MainActivity)
+                AlertDialog.Builder(this@MainActivity, R.style.CinemaDialog)
                     .setTitle("Playback unavailable")
                     .setMessage(error.errorCodeName)
                     .setPositiveButton("Retry") { _, _ -> player.prepare(); player.play() }
@@ -293,11 +295,14 @@ class MainActivity : ComponentActivity() {
 
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 releaseEffects()
+                applyBoost()
             }
         })
     }
 
     private fun releaseEffects() {
+        boostEffect?.release()
+        boostEffect = null
         eq?.release()
         eq = null
         bassEffect?.release()
@@ -487,7 +492,7 @@ class MainActivity : ComponentActivity() {
             refreshLibrary()
             return
         }
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, R.style.CinemaDialog)
             .setTitle("Import mobile media")
             .setMessage("Allow access to videos and audio to list and play files on your device. Files stay on your phone. You can also choose individual files without granting library access.")
             .setPositiveButton("Continue") { _, _ -> permissionRequest.launch(missing.toTypedArray()) }
@@ -598,7 +603,7 @@ class MainActivity : ComponentActivity() {
             hint = "https://… or rtsp://…"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         }
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, R.style.CinemaDialog)
             .setTitle("Online stream")
             .setView(input)
             .setPositiveButton("Play") { _, _ ->
@@ -640,7 +645,7 @@ class MainActivity : ComponentActivity() {
             toast("No alternative tracks in this media")
             return
         }
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, R.style.CinemaDialog)
             .setTitle("Select track")
             .setItems(options.map { it.first }.toTypedArray()) { _, i ->
                 val builder = player.trackSelectionParameters.buildUpon()
@@ -679,6 +684,93 @@ class MainActivity : ComponentActivity() {
 
     fun showPlayerSettings() = PlayerSettingsDialog(this).show()
 
+    /** Volume boost above 100 % using the platform LoudnessEnhancer (0 / +3 / +6 / +9 dB). May be unsupported on some devices. */
+    fun applyBoost() {
+        val level = prefs.getInt("boost", 0).coerceIn(0, 3)
+        if (level == 0) {
+            boostEffect?.enabled = false
+            return
+        }
+        try {
+            val effect = boostEffect ?: android.media.audiofx.LoudnessEnhancer(player.audioSessionId).also { boostEffect = it }
+            effect.setTargetGain(level * 300)
+            effect.enabled = true
+        } catch (e: Exception) {
+            toast("Volume boost unavailable on this device")
+        }
+    }
+
+    fun setBoost(level: Int) {
+        prefs.edit().putInt("boost", level).apply()
+        applyBoost()
+    }
+
+    fun applyRepeat() {
+        player.repeatMode = if (prefs.getBoolean("repeat", false)) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+    }
+
+    fun showMediaDetails() {
+        val uri = current
+        if (uri == null) {
+            toast("No media playing")
+            return
+        }
+        val v = player.videoFormat
+        val au = player.audioFormat
+        val d = player.duration
+        val lines = mutableListOf<String>()
+        lines += "Title: " + titleFor(uri)
+        lines += "Source: " + (uri.scheme ?: "file") + (uri.host?.let { "://$it" } ?: "")
+        lines += "Duration: " + if (d > 0) PlaybackMath.time(d) else "Live / unknown"
+        if (v != null) {
+            lines += "Video: ${v.width} × ${v.height}" + (PlaybackMath.quality(v.width, v.height)?.let { " ($it)" } ?: "")
+            if (v.frameRate > 0f) lines += "Frame rate: ${Math.round(v.frameRate)} fps"
+            lines += "Video format: " + (v.sampleMimeType?.substringAfter('/')?.uppercase() ?: "—")
+            if (v.bitrate > 0) lines += "Video bitrate: " + PlaybackMath.bandwidth(v.bitrate.toLong())
+        }
+        if (au != null) {
+            lines += "Audio: " + PlaybackMath.audioCodec(au.sampleMimeType) + " • " + PlaybackMath.channels(au.channelCount) + " • ${au.sampleRate} Hz"
+        }
+        if (decoder.isNotEmpty()) lines += "Decoder: $decoder"
+        lines += "Network estimate: " + PlaybackMath.bandwidth(bandwidth)
+        AlertDialog.Builder(this, R.style.CinemaDialog)
+            .setTitle("Media details")
+            .setMessage(lines.joinToString("\n"))
+            .setPositiveButton("Close", null)
+            .show()
+    }
+
+    fun showAbout() {
+        val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "—"
+        val text = listOf(
+            "MRAPRGUILD Video Player Pro  v$version",
+            "",
+            "ENGINE",
+            "AndroidX Media3 ExoPlayer 1.5.1, hardware decoding where the device supports it.",
+            "",
+            "PLAYS",
+            "Local video and audio, HTTPS and RTSP streams, HLS and DASH, SRT / ASS / VTT subtitles. Dolby, DTS and HDR output depend on your device codecs.",
+            "",
+            "PLAYER FEATURES",
+            "• Swipe left half: brightness, right half: volume, with % readout",
+            "• Swipe sideways to seek, double-tap ±10 s",
+            "• Pinch to zoom, hold for 2× speed",
+            "• Speed 0.25×–4×, sleep timer, repeat, resume",
+            "• Volume boost up to +9 dB, equalizer, bass boost",
+            "• Audio / subtitle / video track selection",
+            "• Picture-in-picture, screen lock, rotate, fit / stretch / zoom",
+            "• Subtitle size, colour and background",
+            "• 5 design styles and 30 accent colours",
+            "",
+            "INSPIRED BY",
+            "Gesture and zoom controls familiar from MX Player, track and boost options from VLC, hardware-accelerated HD/4K playback like KMPlayer, and library browsing like Nova Video Player. This app is independent and does not use their code.",
+            "",
+            "NOT YET BUILT",
+            "VLC fallback engine, background audio service, Cast, downloads, app lock, playlists, A-B repeat.",
+        ).joinToString("\n")
+        AlertDialog.Builder(this, R.style.CinemaDialog).setTitle("About & Features").setMessage(text).setPositiveButton("Close", null).show()
+    }
+
     fun showInfo() {
         if (current == null) toast("No media playing") else showPlayer(showInfo = true)
     }
@@ -714,7 +806,7 @@ class MainActivity : ComponentActivity() {
 
     fun accentColour() {
         val colors = IntArray(30) { i -> Color.HSVToColor(floatArrayOf(i * 12f, .72f, 1f)) }
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, R.style.CinemaDialog)
             .setTitle("Accent colour")
             .setItems(Array(30) { "Colour " + (it + 1) }) { _, i ->
                 Theme.accent = colors[i]
@@ -768,7 +860,7 @@ class MainActivity : ComponentActivity() {
                     override fun onStopTrackingTouch(s: SeekBar) {}
                 })
             }
-            AlertDialog.Builder(this)
+            AlertDialog.Builder(this, R.style.CinemaDialog)
                 .setTitle("Bass boost")
                 .setView(bar)
                 .setPositiveButton("Done", null)
@@ -792,6 +884,6 @@ class MainActivity : ComponentActivity() {
                 override fun onStopTrackingTouch(s: SeekBar) {}
             })
         }
-        AlertDialog.Builder(this).setTitle("Playback volume").setView(bar).setPositiveButton("Done", null).show()
+        AlertDialog.Builder(this, R.style.CinemaDialog).setTitle("Playback volume").setView(bar).setPositiveButton("Done", null).show()
     }
 }

@@ -37,6 +37,15 @@ class PlayerSettingsDialog(private val a: MainActivity) {
         val speedIndex = speeds.indexOfFirst { abs(it - a.player.playbackParameters.speed) < 0.01f }
         card.addView(choice(speeds.map { "${it}x" }, speedIndex, 5) { a.player.setPlaybackSpeed(speeds[it]) })
 
+        card.addView(section("Volume boost (above 100 %)"))
+        card.addView(choice(listOf("Off", "+3 dB", "+6 dB", "+9 dB"), a.prefs.getInt("boost", 0), 4) { a.setBoost(it) })
+
+        card.addView(section("Repeat"))
+        card.addView(choice(listOf("Off", "Repeat this video"), if (a.prefs.getBoolean("repeat", false)) 1 else 0, 2) {
+            a.setFlag("repeat", it == 1)
+            a.applyRepeat()
+        })
+
         // Screen mode
         card.addView(section("Video screen"))
         card.addView(choice(listOf("Fit", "Stretch", "Zoom"), a.prefs.getInt("screen_mode", 0), 3) { a.setScreenMode(it) })
@@ -65,6 +74,8 @@ class PlayerSettingsDialog(private val a: MainActivity) {
             "Right swipe: volume" to "g_volume",
             "Swipe: seek" to "g_seek",
             "Double-tap: ±10 s" to "g_double",
+            "Pinch: zoom" to "g_pinch",
+            "Hold: 2× speed" to "g_long",
         )))
 
         // Quick actions
@@ -82,6 +93,8 @@ class PlayerSettingsDialog(private val a: MainActivity) {
             "Sleep timer" to { a.sleep() },
             "Picture-in-picture" to { a.enterPip() },
             "Playback info" to { a.showInfo() },
+            "Media details" to { a.showMediaDetails() },
+            "About" to { a.showAbout() },
             "Design style" to { a.designStyle() },
         )
         card.addView(grid(actions.map { it.first }, 3) { index ->
