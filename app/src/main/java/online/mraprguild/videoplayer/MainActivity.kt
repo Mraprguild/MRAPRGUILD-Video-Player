@@ -246,6 +246,12 @@ class MainActivity : ComponentActivity() {
             .apply()
     }
 
+    fun nextMedia() {
+        val items = if (audios.any { it.uri == current }) audios else videos
+        val index = items.indexOfFirst { it.uri == current }
+        if (index >= 0 && index + 1 < items.size) open(items[index + 1].uri) else toast("No next media")
+    }
+
     fun resumeLast() {
         val last = prefs.getString("last", null)
         if (last == null) toast("Nothing to resume") else open(Uri.parse(last))
