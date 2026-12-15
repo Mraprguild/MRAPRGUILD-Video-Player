@@ -171,7 +171,8 @@ class PlayerScreen(private val a: MainActivity) {
                     val duration = a.player.duration
                     gestureMode = when {
                         horizontal -> if (a.flag("g_seek") && duration > 0) 3 else -1
-                        else -> -1
+                        startX < root.width / 2f -> if (a.flag("g_bright")) 1 else -1
+                        else -> if (a.flag("g_volume")) 2 else -1
                     }
                     brightValue = currentBrightness()
                     volumeValue = currentVolume()
@@ -226,7 +227,7 @@ class PlayerScreen(private val a: MainActivity) {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             visibility = View.GONE
-            setPadding(a.dp(28), a.dp(16), a.dp(28), a.dp(16))
+            setPadding(a.dp(18), a.dp(10), a.dp(18), a.dp(10))
             background = shape(Color.argb(190, 0, 0, 0), a.dpf(22f))
         }
         hud.addView(hudIcon)
@@ -235,7 +236,7 @@ class PlayerScreen(private val a: MainActivity) {
         hudFill.background = shape(Theme.accent, a.dpf(2f))
         hudBar.addView(hudFill, lin(0, a.dp(4), 50f))
         hudBar.addView(hudRest, lin(0, a.dp(4), 50f))
-        hud.addView(hudBar, lin(a.dp(150), a.dp(4)).apply { setMargins(0, a.dp(8), 0, 0) })
+        hud.addView(hudBar, lin(a.dp(100), a.dp(4)).apply { setMargins(0, a.dp(8), 0, 0) })
         root.addView(hud, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
 
         feedback.apply {
@@ -372,7 +373,7 @@ class PlayerScreen(private val a: MainActivity) {
         hudIcon.text = glyph
         hudText.text = if (subtitle == null) text else "$text  ($subtitle)"
         if (subtitle != null) setHudBar(if (a.player.duration > 0) seekTarget.toFloat() / a.player.duration else 0f)
-        hud.visibility = View.VISIBLE
+        if (hud.visibility != View.VISIBLE) { hud.alpha = 0f; hud.scaleX = .9f; hud.scaleY = .9f; hud.visibility = View.VISIBLE; hud.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(160).start() }
         handler.removeCallbacks(hideHud)
     }
 
