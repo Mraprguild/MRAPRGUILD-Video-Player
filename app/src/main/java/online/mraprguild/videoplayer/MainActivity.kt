@@ -434,10 +434,38 @@ class MainActivity : ComponentActivity() {
     fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 
     fun menu(title: String, items: List<Pair<String, () -> Unit>>) {
-        AlertDialog.Builder(this)
-            .setTitle(title)
-            .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }
-            .show()
+        val dialog = android.app.Dialog(this)
+        val card = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = shape(Theme.surface, dpf(24f))
+        }
+        card.addView(label(title, 22f, Color.WHITE, true))
+        val descriptions = mapOf("Playback speed" to "Adjust playback tempo", "Sleep timer" to "Automatically pause playback", "Resume last video" to "Continue from saved position", "Recent media" to "Browse your playback history")
+        items.forEachIndexed { index, item ->
+            val row = android.widget.LinearLayout(this).apply {
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = shape(Theme.surfaceHi, dpf(14f))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { dialog.dismiss(); item.second() }
+            }
+            row.addView(label(listOf("▶", "◷", "↻", "▤")[index % 4], 22f, Theme.accent, true))
+            val words = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL }
+            words.addView(label(item.first, 16f, Color.WHITE, true))
+            descriptions[item.first]?.let { words.addView(label(it, 12f, Theme.muted)) }
+            row.addView(words, lin(0, WRAP, 1f))
+            row.addView(label("›", 22f, Theme.accent))
+            card.addView(row, lin(MATCH, WRAP).apply { topMargin = dp(8) })
+        }
+        dialog.setContentView(android.widget.ScrollView(this).apply { addView(card) })
+        dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+        dialog.show()
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels * .9f).toInt().coerceAtMost(dp(560)), WRAP)
+        card.alpha = 0f
+        card.translationY = dp(24).toFloat()
+        card.animate().alpha(1f).translationY(0f).setDuration(220).start()
     }
 
     fun askStream() {
