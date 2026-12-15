@@ -70,6 +70,7 @@ class PlayerSettingsDialog(private val a: MainActivity) {
         // Quick actions
         card.addView(section("More"))
         val actions = listOf<Pair<String, () -> Unit>>(
+            "Playback engine" to { a.chooseEngine() },
             "Repeat" to { a.repeatMode() },
             "Quick seek" to { a.seekInterval() },
             "Media details" to { a.mediaDetails() },
