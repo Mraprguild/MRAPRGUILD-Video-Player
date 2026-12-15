@@ -61,6 +61,8 @@ class PlayerSettingsDialog(private val a: MainActivity) {
         // Gestures
         card.addView(section("Touch gestures (tap to switch on / off)"))
         card.addView(switches(listOf(
+            "Left swipe: brightness" to "g_bright",
+            "Right swipe: volume" to "g_volume",
             "Swipe: seek" to "g_seek",
             "Double-tap: ±10 s" to "g_double",
         )))
