@@ -2,13 +2,13 @@ name: Android APK Build and Release
 on:
   push:
     branches: [main]
-    tags: ['v2.0.0']
+    tags: ['v2.1.0']
   pull_request:
     branches: [main]
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish public v2.0.0 release
+        description: Publish public v2.1.0 release
         type: boolean
         default: false
 permissions:
@@ -42,7 +42,7 @@ jobs:
       - name: Prepare installable APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/MRAPRGUILD-Video-Player-v2.0.0.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/MRAPRGUILD-Video-Player-v2.1.0.apk
           cd dist
           sha256sum *.apk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
@@ -52,7 +52,7 @@ jobs:
           if-no-files-found: error
   release:
     needs: build
-    if: github.ref == 'refs/tags/v2.0.0' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main')
+    if: github.ref == 'refs/tags/v2.1.0' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -67,8 +67,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TARGET_SHA: ${{ github.sha }}
         run: |
-          if gh release view v2.0.0 >/dev/null 2>&1; then
+          if gh release view v2.1.0 >/dev/null 2>&1; then
             echo "Release already exists; preserving published assets."
             exit 0
           fi
-          gh release create v2.0.0 dist/* --target "$TARGET_SHA" --title "MRAPRGUILD Video Player Pro v2.0.0" --notes "Cinema Edition Android APK. Debug-signed build; unit tests and lint passed." --draft=false --prerelease=false
+          gh release create v2.1.0 dist/* --target "$TARGET_SHA" --title "MRAPRGUILD Video Player Pro v2.1.0" --notes "Cinema Edition UI redesign. Android APK. Debug-signed build; unit tests and lint passed." --draft=false --prerelease=false
