@@ -204,6 +204,7 @@ class MainActivity : ComponentActivity() {
     fun open(uri: Uri, name: String? = null) {
         save()
         bandwidth = 0
+        decoder = ""
         subtitle = null
         current = uri
         name?.let { prefs.edit().putString("name:$uri", it).apply() }
@@ -244,6 +245,24 @@ class MainActivity : ComponentActivity() {
             .putLong("pos:$uri", player.currentPosition)
             .putLong("dur:$uri", if (duration > 0) duration else 0L)
             .apply()
+    }
+
+    fun previousMedia() {
+        val items = if (audios.any { it.uri == current }) audios else videos
+        val index = items.indexOfFirst { it.uri == current }
+        if (index > 0) open(items[index - 1].uri) else toast("No previous media")
+    }
+
+    fun repeatMode() = menu("Repeat playback", listOf("Off" to { player.repeatMode = Player.REPEAT_MODE_OFF }, "Repeat current" to { player.repeatMode = Player.REPEAT_MODE_ONE }))
+
+    fun seekInterval() = menu("Quick seek interval", listOf(5,10,15,30).map { seconds -> "$seconds seconds" to { prefs.edit().putInt("seek_seconds", seconds).apply() } })
+
+    fun mediaDetails() {
+        val uri = current ?: return toast("Play something first")
+        val v = player.videoFormat
+        val au = player.audioFormat
+        val size = runCatching { contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } }.getOrNull()
+        menu("Media details", listOf("Title: "+titleFor(uri), "Duration: "+PlaybackMath.time(player.duration), "Size: "+(size?.takeIf { it >= 0 }?.let { "${it / 1048576} MB" } ?: "Unknown"), "Video: "+(v?.sampleMimeType ?: "—"), "Resolution: "+(v?.let { "${it.width} × ${it.height}" } ?: "—"), "Audio: "+(au?.sampleMimeType ?: "—")).map { it to {} })
     }
 
     fun nextMedia() {
