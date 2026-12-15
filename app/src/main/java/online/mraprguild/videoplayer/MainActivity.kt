@@ -62,6 +62,8 @@ class MainActivity : ComponentActivity() {
         private set
 
     val gesturesEnabled: Boolean get() = prefs.getBoolean("gestures", true)
+    fun flag(key: String, default: Boolean = true): Boolean = prefs.getBoolean(key, default)
+    fun setFlag(key: String, value: Boolean) = prefs.edit().putBoolean(key, value).apply()
     val favorites: Set<String> get() = prefs.getStringSet("favorites", emptySet())?.toSet() ?: emptySet()
 
     private val handler = Handler(Looper.getMainLooper())
@@ -96,7 +98,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Theme.accent = prefs.getInt("accent", Theme.red)
+        val style = prefs.getInt("style", 0).coerceIn(0, Theme.styles.lastIndex)
+        Theme.applyStyle(style)
+        Theme.accent = prefs.getInt("accent", Theme.styles[style].accent)
         buildPlayer()
         content = FrameLayout(this).apply { setBackgroundColor(Theme.bg) }
         setContentView(content)
@@ -502,8 +506,17 @@ class MainActivity : ComponentActivity() {
     }
 
     fun toggleFit() {
-        toast(playerScreen.toggleFit())
+        toast(playerScreen.cycleScreenMode())
     }
+
+    fun setScreenMode(index: Int) {
+        prefs.edit().putInt("screen_mode", index).apply()
+        playerScreen.applyPrefs()
+    }
+
+    fun refreshPlayerPrefs() = playerScreen.applyPrefs()
+
+    fun showPlayerSettings() = PlayerSettingsDialog(this).show()
 
     fun showInfo() {
         if (current == null) toast("No media playing") else showPlayer(showInfo = true)
@@ -523,10 +536,26 @@ class MainActivity : ComponentActivity() {
     }
 
     fun theme() {
+        menu("Theme & Interface", listOf("Design style" to { designStyle() }, "Accent colour (30)" to { accentColour() }))
+    }
+
+    fun designStyle() {
+        menu("Design style", Theme.styles.mapIndexed { index, style ->
+            style.name to {
+                Theme.applyStyle(index)
+                Theme.accent = style.accent
+                prefs.edit().putInt("style", index).putInt("accent", style.accent).apply()
+                content.setBackgroundColor(Theme.bg)
+                lastShown()
+            }
+        })
+    }
+
+    fun accentColour() {
         val colors = IntArray(30) { i -> Color.HSVToColor(floatArrayOf(i * 12f, .72f, 1f)) }
         AlertDialog.Builder(this)
-            .setTitle("Themes")
-            .setItems(Array(30) { "Theme " + (it + 1) }) { _, i ->
+            .setTitle("Accent colour")
+            .setItems(Array(30) { "Colour " + (it + 1) }) { _, i ->
                 Theme.accent = colors[i]
                 prefs.edit().putInt("accent", colors[i]).apply()
                 lastShown()
