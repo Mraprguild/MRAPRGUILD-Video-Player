@@ -39,7 +39,7 @@ class InfoCard(private val a: MainActivity) {
         root.setPadding(a.dp(14), a.dp(12), a.dp(14), a.dp(12))
         root.background = shape(Color.argb(235, 22, 23, 32), a.dpf(16f), withAlpha(Theme.accent, 120), a.dp(1))
         root.addView(a.label("Audio & Video Info (Real-time)", 13f, Color.WHITE, true).apply { setPadding(0, 0, 0, a.dp(6)) })
-        for (key in listOf("Resolution", "Frame Rate", "Audio", "Buffer", "Bandwidth", "Decoder")) {
+        for (key in listOf("Resolution", "Frame Rate", "Audio", "Sample rate", "Video codec", "Buffer", "Bandwidth", "Decoder")) {
             val row = LinearLayout(a).apply { setPadding(0, a.dp(3), 0, a.dp(3)) }
             row.addView(a.label(key, 12f, Theme.muted), lin(a.dp(84), WRAP))
             val value = a.label("—", 12f, Color.WHITE)
@@ -65,6 +65,8 @@ class InfoCard(private val a: MainActivity) {
             "Audio",
             if (audio == null) "—" else PlaybackMath.audioCodec(audio.sampleMimeType) + " (" + PlaybackMath.channels(audio.channelCount) + ")"
         )
+        set("Sample rate", audio?.sampleRate?.takeIf { it > 0 }?.let { "$it Hz" } ?: "—")
+        set("Video codec", v?.sampleMimeType ?: "—")
         set("Buffer", "${p.bufferedPercentage}%")
         set("Bandwidth", PlaybackMath.bandwidth(a.bandwidth))
         val d = a.decoder
@@ -169,8 +171,7 @@ class PlayerScreen(private val a: MainActivity) {
                     val duration = a.player.duration
                     gestureMode = when {
                         horizontal -> if (a.flag("g_seek") && duration > 0) 3 else -1
-                        startX < root.width / 2f -> if (a.flag("g_bright")) 1 else -1
-                        else -> if (a.flag("g_volume")) 2 else -1
+                        else -> -1
                     }
                     brightValue = currentBrightness()
                     volumeValue = currentVolume()
@@ -213,7 +214,6 @@ class PlayerScreen(private val a: MainActivity) {
 
         root.addView(controls, FrameLayout.LayoutParams(MATCH, MATCH))
         buildTopBar()
-        buildSliders()
         buildCenter()
         buildBottom()
 
@@ -272,6 +272,7 @@ class PlayerScreen(private val a: MainActivity) {
         title.maxLines = 1
         title.ellipsize = TextUtils.TruncateAt.END
         bar.addView(title, lin(0, WRAP, 1f))
+        bar.addView(a.iconButton("⏭") { a.nextMedia() })
         bar.addView(a.iconButton("♪") { a.audioOnly() })
         bar.addView(a.iconButton("CC", 15f) { a.tracks(C.TRACK_TYPE_TEXT) })
         bar.addView(a.iconButton("ⓘ") { setInfoVisible(info.root.visibility != View.VISIBLE) })
