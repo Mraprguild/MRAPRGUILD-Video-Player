@@ -65,7 +65,7 @@ class HomeScreen(private val a: MainActivity) {
         body.addView(
             tileRow(
                 smallTile("◎", "Online Streaming", "HTTPS • RTSP") { a.askStream() },
-                smallTile("♥", "Favorites", "${a.favorites.size} Items") { a.showList(audio = false, favoritesOnly = true) },
+                smallTile("♥", "Favorites", "${a.favorites.size} Items") { a.menu("Favorites", listOf("Videos" to { a.showList(audio = false, favoritesOnly = true) }, "Audio" to { a.showList(audio = true, favoritesOnly = true) })) },
             )
         )
 

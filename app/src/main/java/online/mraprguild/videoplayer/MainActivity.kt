@@ -121,6 +121,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.data?.let { open(it, displayName(it)) }
+    }
+
     override fun onResume() {
         super.onResume()
         if (screen == Screen.HOME || screen == Screen.LIST || screen == Screen.SETTINGS) refreshLibrary()
@@ -165,7 +171,13 @@ class MainActivity : ComponentActivity() {
         player.setHandleAudioBecomingNoisy(true)
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
-                toast(error.errorCodeName)
+                if (isFinishing) return
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Playback unavailable")
+                    .setMessage(error.errorCodeName)
+                    .setPositiveButton("Retry") { _, _ -> player.prepare(); player.play() }
+                    .setNegativeButton("Close", null)
+                    .show()
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -187,6 +199,7 @@ class MainActivity : ComponentActivity() {
 
     fun open(uri: Uri, name: String? = null) {
         save()
+        bandwidth = 0
         subtitle = null
         current = uri
         name?.let { prefs.edit().putString("name:$uri", it).apply() }
@@ -205,7 +218,7 @@ class MainActivity : ComponentActivity() {
     private fun load(uri: Uri, position: Long) {
         val item = MediaItem.Builder().setUri(uri)
         subtitle?.let {
-            val mime = when (it.toString().substringAfterLast('.').lowercase()) {
+            val mime = when ((displayName(it) ?: it.toString()).substringAfterLast('.').lowercase()) {
                 "vtt" -> MimeTypes.TEXT_VTT
                 "ass", "ssa" -> MimeTypes.TEXT_SSA
                 else -> MimeTypes.APPLICATION_SUBRIP
@@ -214,9 +227,8 @@ class MainActivity : ComponentActivity() {
                 listOf(MediaItem.SubtitleConfiguration.Builder(it).setMimeType(mime).setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build())
             )
         }
-        player.setMediaItem(item.build())
+        player.setMediaItem(item.build(), position.coerceAtLeast(0))
         player.prepare()
-        player.seekTo(position)
         player.play()
     }
 
