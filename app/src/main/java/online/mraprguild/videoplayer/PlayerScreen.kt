@@ -21,6 +21,9 @@ import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.CaptionStyleCompat
+import android.provider.Settings
+import android.util.TypedValue
 import androidx.media3.ui.PlayerView
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -89,6 +92,19 @@ class PlayerScreen(private val a: MainActivity) {
     private val info = InfoCard(a)
     private val unlock = a.label("🔒  Tap to unlock", 13f, Color.WHITE, true)
     private val feedback = a.label("", 16f, Color.WHITE, true)
+    private val brightnessPct = a.label("50%", 12f, Color.WHITE, true)
+    private val volumePct = a.label("50%", 12f, Color.WHITE, true)
+    private val hud = LinearLayout(a)
+    private val hudIcon = a.label("", 30f, Color.WHITE, true)
+    private val hudText = a.label("", 28f, Color.WHITE, true)
+    private val hudFill = View(a)
+    private val hudRest = View(a)
+    private var gestureMode = 0
+    private var brightValue = 0.5f
+    private var volumeValue = 0.5f
+    private var lastVolume = 0.5f
+    private var seekStart = 0L
+    private var seekTarget = 0L
     private val handler = Handler(Looper.getMainLooper())
     private val audioManager = a.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
@@ -99,6 +115,7 @@ class PlayerScreen(private val a: MainActivity) {
     private val hideControls = Runnable { if (a.player.isPlaying && !dragging) controls.visibility = View.GONE }
     private val hideUnlock = Runnable { unlock.visibility = View.GONE }
     private val hideFeedback = Runnable { feedback.visibility = View.GONE }
+    private val hideHud = Runnable { hud.visibility = View.GONE }
     private val ticker = object : Runnable {
         override fun run() {
             update()
@@ -124,6 +141,8 @@ class PlayerScreen(private val a: MainActivity) {
         root.addView(video, FrameLayout.LayoutParams(MATCH, MATCH))
 
         val gestures = GestureDetector(a, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent): Boolean = true
+
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
                 if (locked) {
                     showUnlock()
@@ -136,14 +155,58 @@ class PlayerScreen(private val a: MainActivity) {
             }
 
             override fun onDoubleTap(e: MotionEvent): Boolean {
-                if (locked || !a.gesturesEnabled) return true
+                if (locked || !a.flag("g_double")) return true
                 if (e.x < root.width / 2f) seekBy(-10_000, "⏪ 10 s") else seekBy(10_000, "10 s ⏩")
                 return true
+            }
+
+            override fun onScroll(e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
+                if (locked) return false
+                val startX = e1?.x ?: e2.x
+                val startY = e1?.y ?: e2.y
+                if (gestureMode == 0) {
+                    val horizontal = abs(e2.x - startX) > abs(e2.y - startY)
+                    val duration = a.player.duration
+                    gestureMode = when {
+                        horizontal -> if (a.flag("g_seek") && duration > 0) 3 else -1
+                        startX < root.width / 2f -> if (a.flag("g_bright")) 1 else -1
+                        else -> if (a.flag("g_volume")) 2 else -1
+                    }
+                    brightValue = currentBrightness()
+                    volumeValue = currentVolume()
+                    seekStart = a.player.currentPosition
+                    if (gestureMode > 0) {
+                        controls.visibility = View.GONE
+                        handler.removeCallbacks(hideControls)
+                    }
+                }
+                val h = root.height.coerceAtLeast(1) * 0.7f
+                when (gestureMode) {
+                    1 -> {
+                        brightValue = (brightValue + distanceY / h).coerceIn(0.01f, 1f)
+                        setBrightness(brightValue)
+                        showHud("☀", brightValue)
+                    }
+                    2 -> {
+                        volumeValue = (volumeValue + distanceY / h).coerceIn(0f, 1f)
+                        setVolume(volumeValue)
+                        showHud(if (volumeValue <= 0f) "🔇" else "🔊", volumeValue)
+                    }
+                    3 -> {
+                        val d = a.player.duration
+                        val delta = ((e2.x - startX) / root.width.coerceAtLeast(1) * 120_000).toLong()
+                        seekTarget = (seekStart + delta).coerceIn(0, d.coerceAtLeast(0))
+                        val sign = if (seekTarget >= seekStart) "+" else "-"
+                        showHudText("⏩", PlaybackMath.time(seekTarget), "$sign${abs(seekTarget - seekStart) / 1000} s")
+                    }
+                }
+                return gestureMode > 0
             }
         })
         val touch = View(a)
         touch.setOnTouchListener { _, event ->
             gestures.onTouchEvent(event)
+            if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) endGesture()
             true
         }
         root.addView(touch, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -158,6 +221,22 @@ class PlayerScreen(private val a: MainActivity) {
             setMargins(0, a.dp(64), a.dp(72), 0)
         })
         info.root.visibility = View.GONE
+
+        hud.apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            setPadding(a.dp(28), a.dp(16), a.dp(28), a.dp(16))
+            background = shape(Color.argb(190, 0, 0, 0), a.dpf(22f))
+        }
+        hud.addView(hudIcon)
+        hud.addView(hudText)
+        val hudBar = LinearLayout(a).apply { background = shape(Color.argb(90, 255, 255, 255), a.dpf(2f)) }
+        hudFill.background = shape(Theme.accent, a.dpf(2f))
+        hudBar.addView(hudFill, lin(0, a.dp(4), 50f))
+        hudBar.addView(hudRest, lin(0, a.dp(4), 50f))
+        hud.addView(hudBar, lin(a.dp(150), a.dp(4)).apply { setMargins(0, a.dp(8), 0, 0) })
+        root.addView(hud, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
 
         feedback.apply {
             visibility = View.GONE
@@ -196,45 +275,120 @@ class PlayerScreen(private val a: MainActivity) {
         bar.addView(a.iconButton("♪") { a.audioOnly() })
         bar.addView(a.iconButton("CC", 15f) { a.tracks(C.TRACK_TYPE_TEXT) })
         bar.addView(a.iconButton("ⓘ") { setInfoVisible(info.root.visibility != View.VISIBLE) })
-        bar.addView(a.iconButton("⋮") {
-            a.menu(
-                "Player",
-                listOf(
-                    "Playback speed" to { a.speed() },
-                    "Audio tracks" to { a.tracks(C.TRACK_TYPE_AUDIO) },
-                    "Video quality" to { a.tracks(C.TRACK_TYPE_VIDEO) },
-                    "Load external subtitle" to { a.pickSubtitle() },
-                    "Equalizer" to { a.showEqualizer() },
-                    "Sleep timer" to { a.sleep() },
-                    "Fit / zoom" to { a.toggleFit() },
-                    "Picture-in-picture" to { a.enterPip() },
-                )
-            )
-        })
+        bar.addView(a.iconButton("⚙") { a.showPlayerSettings() })
         controls.addView(bar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
     }
 
     private fun buildSliders() {
         brightness.onChange = { v ->
-            val params = a.window.attributes
-            params.screenBrightness = v.coerceAtLeast(0.02f)
-            a.window.attributes = params
+            brightValue = v.coerceAtLeast(0.01f)
+            setBrightness(brightValue)
         }
         volumeSlider.onChange = { v ->
-            val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (v * max).roundToInt(), 0)
+            volumeValue = v
+            setVolume(v)
         }
-        fun column(glyph: String, slider: VerticalSlider, gravity: Int, marginStart: Int, marginEnd: Int) {
+        fun column(glyph: TextView, pct: TextView, slider: VerticalSlider, gravity: Int, marginStart: Int, marginEnd: Int) {
             val box = LinearLayout(a).apply {
                 orientation = LinearLayout.VERTICAL
                 this.gravity = Gravity.CENTER_HORIZONTAL
             }
-            box.addView(a.label(glyph, 16f, Color.WHITE))
-            box.addView(slider, lin(a.dp(36), a.dp(140)))
+            glyph.apply {
+                this.gravity = Gravity.CENTER
+                minWidth = a.dp(44)
+                minHeight = a.dp(36)
+                isClickable = true
+            }
+            box.addView(glyph)
+            box.addView(slider, lin(a.dp(36), a.dp(130)))
+            box.addView(pct)
             controls.addView(box, FrameLayout.LayoutParams(WRAP, WRAP, gravity).apply { setMargins(marginStart, 0, marginEnd, 0) })
         }
-        column("☀", brightness, Gravity.START or Gravity.CENTER_VERTICAL, a.dp(18), 0)
-        column("🔊", volumeSlider, Gravity.END or Gravity.CENTER_VERTICAL, 0, a.dp(18))
+        val sun = a.label("☀", 18f, Color.WHITE).apply {
+            setOnClickListener {
+                val params = a.window.attributes
+                params.screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                a.window.attributes = params
+                brightValue = currentBrightness()
+                brightness.value = brightValue
+                brightnessPct.text = "${(brightValue * 100).roundToInt()}%"
+                flash("Auto brightness")
+            }
+        }
+        val speaker = a.label("🔊", 18f, Color.WHITE).apply {
+            setOnClickListener {
+                if (volumeValue > 0f) {
+                    lastVolume = volumeValue
+                    volumeValue = 0f
+                } else {
+                    volumeValue = lastVolume.coerceAtLeast(0.2f)
+                }
+                setVolume(volumeValue)
+                text = if (volumeValue <= 0f) "🔇" else "🔊"
+            }
+        }
+        column(sun, brightnessPct, brightness, Gravity.START or Gravity.CENTER_VERTICAL, a.dp(14), 0)
+        column(speaker, volumePct, volumeSlider, Gravity.END or Gravity.CENTER_VERTICAL, 0, a.dp(14))
+    }
+
+    private fun currentBrightness(): Float {
+        val b = a.window.attributes.screenBrightness
+        if (b >= 0f) return b
+        return try {
+            Settings.System.getInt(a.contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f
+        } catch (e: Exception) {
+            0.5f
+        }
+    }
+
+    private fun setBrightness(v: Float) {
+        val value = v.coerceIn(0.01f, 1f)
+        val params = a.window.attributes
+        params.screenBrightness = value
+        a.window.attributes = params
+        brightness.value = value
+        brightnessPct.text = "${(value * 100).roundToInt()}%"
+    }
+
+    private fun currentVolume(): Float {
+        val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        return audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max
+    }
+
+    private fun setVolume(v: Float) {
+        val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (v * max).roundToInt(), 0)
+        volumeSlider.value = v
+        volumePct.text = "${(v * 100).roundToInt()}%"
+    }
+
+    private fun showHud(glyph: String, fraction: Float) {
+        showHudText(glyph, "${(fraction * 100).roundToInt()}%", null)
+        setHudBar(fraction)
+    }
+
+    private fun showHudText(glyph: String, text: String, subtitle: String?) {
+        hudIcon.text = glyph
+        hudText.text = if (subtitle == null) text else "$text  ($subtitle)"
+        if (subtitle != null) setHudBar(if (a.player.duration > 0) seekTarget.toFloat() / a.player.duration else 0f)
+        hud.visibility = View.VISIBLE
+        handler.removeCallbacks(hideHud)
+    }
+
+    private fun setHudBar(fraction: Float) {
+        val f = fraction.coerceIn(0f, 1f)
+        (hudFill.layoutParams as LinearLayout.LayoutParams).weight = f * 100f + 0.01f
+        (hudRest.layoutParams as LinearLayout.LayoutParams).weight = (1f - f) * 100f + 0.01f
+        (hudFill.parent as View).requestLayout()
+    }
+
+    private fun endGesture() {
+        if (gestureMode == 3) a.player.seekTo(seekTarget)
+        if (gestureMode != 0) {
+            handler.removeCallbacks(hideHud)
+            handler.postDelayed(hideHud, 700)
+        }
+        gestureMode = 0
     }
 
     private fun buildCenter() {
@@ -290,6 +444,7 @@ class PlayerScreen(private val a: MainActivity) {
         badges.apply { gravity = Gravity.CENTER_VERTICAL }
         tools.addView(badges, lin(0, WRAP, 1f).apply { setMargins(a.dp(8), 0, 0, 0) })
         tools.addView(a.iconButton("PiP", 13f) { a.enterPip() })
+        tools.addView(a.iconButton("⛶", 20f) { flash(cycleScreenMode()) })
         tools.addView(a.iconButton("↻", 22f) { rotate() })
         bottom.addView(tools)
         controls.addView(bottom, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
@@ -300,9 +455,11 @@ class PlayerScreen(private val a: MainActivity) {
         locked = false
         unlock.visibility = View.GONE
         setInfoVisible(showInfo)
-        val b = a.window.attributes.screenBrightness
-        brightness.value = if (b < 0f) 0.5f else b
+        brightValue = currentBrightness()
+        brightness.value = brightValue
+        brightnessPct.text = "${(brightValue * 100).roundToInt()}%"
         syncVolume(force = true)
+        applyPrefs()
         badgeKey = ""
         showControls()
         handler.removeCallbacks(ticker)
@@ -332,10 +489,30 @@ class PlayerScreen(private val a: MainActivity) {
         a.leavePlayer()
     }
 
-    fun toggleFit(): String {
-        val zoom = video.resizeMode == AspectRatioFrameLayout.RESIZE_MODE_FIT
-        video.resizeMode = if (zoom) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
-        return if (zoom) "Zoom to fill" else "Fit to screen"
+    private val screenModes = listOf("Fit to screen", "Stretch to fill", "Zoom (crop)")
+
+    fun cycleScreenMode(): String {
+        val next = (a.prefs.getInt("screen_mode", 0) + 1) % screenModes.size
+        a.prefs.edit().putInt("screen_mode", next).apply()
+        applyPrefs()
+        return screenModes[next]
+    }
+
+    /** Applies saved screen mode and subtitle text style to the player view. */
+    fun applyPrefs() {
+        val modes = intArrayOf(AspectRatioFrameLayout.RESIZE_MODE_FIT, AspectRatioFrameLayout.RESIZE_MODE_FILL, AspectRatioFrameLayout.RESIZE_MODE_ZOOM)
+        video.resizeMode = modes[a.prefs.getInt("screen_mode", 0).coerceIn(0, 2)]
+        val sizes = floatArrayOf(14f, 18f, 22f, 28f)
+        val colors = intArrayOf(Color.WHITE, Color.YELLOW, Color.CYAN, Color.GREEN)
+        val size = sizes[a.prefs.getInt("sub_size", 1).coerceIn(0, 3)]
+        val fg = colors[a.prefs.getInt("sub_color", 0).coerceIn(0, 3)]
+        val bg = if (a.prefs.getBoolean("sub_bg", false)) Color.argb(170, 0, 0, 0) else Color.TRANSPARENT
+        video.subtitleView?.apply {
+            setApplyEmbeddedStyles(false)
+            setApplyEmbeddedFontSizes(false)
+            setStyle(CaptionStyleCompat(fg, bg, Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, Color.BLACK, null))
+            setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, size)
+        }
     }
 
     fun setInfoVisible(visible: Boolean) {
@@ -407,7 +584,11 @@ class PlayerScreen(private val a: MainActivity) {
     private fun syncVolume(force: Boolean) {
         val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
         val v = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max
-        if (force || abs(v - volumeSlider.value) > 0.08f) volumeSlider.value = v
+        if (force || abs(v - volumeSlider.value) > 0.08f) {
+            volumeSlider.value = v
+            volumeValue = v
+            volumePct.text = "${(v * 100).roundToInt()}%"
+        }
     }
 
     /** Refreshes progress, play/pause glyph, quality badges, volume and the info card. Runs twice a second while visible. */

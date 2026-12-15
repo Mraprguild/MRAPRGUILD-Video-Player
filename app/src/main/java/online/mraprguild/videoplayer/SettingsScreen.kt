@@ -29,6 +29,7 @@ class SettingsScreen(private val a: MainActivity) {
         root.addView(top)
 
         val rows = listOf(
+            Row("⚙", "Player settings", "Gestures, Screen mode, Subtitle text, Speed") { a.showPlayerSettings() },
             Row("▶", "Playback", "Speed, Sleep timer, Resume") {
                 a.menu(
                     "Playback",
@@ -70,14 +71,12 @@ class SettingsScreen(private val a: MainActivity) {
                     )
                 )
             },
-            Row("☝", "Gestures", "Double-tap seek, Brightness, Volume") {
-                a.toggleGestures()
-            },
+            Row("☝", "Gestures", "Brightness, Volume, Seek, Double-tap") { a.showPlayerSettings() },
             Row("▭", "Display", "Fit / Zoom, Orientation") {
                 a.menu(
                     "Display",
                     listOf(
-                        "Switch fit / zoom" to { a.toggleFit() },
+                        "Screen mode (fit / stretch / zoom)" to { a.toggleFit() },
                         "Playback information" to { a.showInfo() },
                     )
                 )
@@ -96,7 +95,7 @@ class SettingsScreen(private val a: MainActivity) {
                 )
             },
             Row("◎", "Online & Network", "HLS, DASH, RTSP (HTTPS only)") { a.askStream() },
-            Row("♥", "Theme & Interface", "30 accent colours") { a.theme() },
+            Row("♥", "Theme & Interface", "5 design styles, 30 accent colours") { a.theme() },
             Row("✱", "Advanced", "Info, Sleep timer, App settings") {
                 a.menu(
                     "Advanced",

@@ -19,10 +19,28 @@ const val WRAP = -2
 
 /** Colours taken from the showcase design: near-black base, red accent, purple audio tile, gold quality badges. */
 object Theme {
-    val bg = Color.rgb(10, 10, 15)
-    val glow = Color.rgb(38, 6, 12)
-    val surface = Color.rgb(22, 23, 32)
-    val surfaceHi = Color.rgb(36, 37, 50)
+    class Style(val name: String, val bg: Int, val glow: Int, val surface: Int, val surfaceHi: Int, val accent: Int)
+
+    val styles = listOf(
+        Style("Cinema Red", Color.rgb(10, 10, 15), Color.rgb(38, 6, 12), Color.rgb(22, 23, 32), Color.rgb(36, 37, 50), Color.rgb(255, 45, 63)),
+        Style("Midnight Blue", Color.rgb(6, 10, 22), Color.rgb(8, 24, 56), Color.rgb(16, 22, 40), Color.rgb(28, 38, 66), Color.rgb(64, 156, 255)),
+        Style("AMOLED Black", Color.rgb(0, 0, 0), Color.rgb(0, 0, 0), Color.rgb(14, 14, 14), Color.rgb(30, 30, 30), Color.rgb(255, 196, 61)),
+        Style("Royal Purple", Color.rgb(12, 8, 22), Color.rgb(40, 12, 64), Color.rgb(24, 18, 40), Color.rgb(40, 32, 64), Color.rgb(176, 110, 255)),
+        Style("Emerald", Color.rgb(5, 14, 12), Color.rgb(6, 44, 34), Color.rgb(14, 28, 26), Color.rgb(26, 46, 42), Color.rgb(44, 214, 150)),
+    )
+
+    var bg = styles[0].bg
+    var glow = styles[0].glow
+    var surface = styles[0].surface
+    var surfaceHi = styles[0].surfaceHi
+
+    fun applyStyle(index: Int) {
+        val s = styles[index.coerceIn(0, styles.lastIndex)]
+        bg = s.bg
+        glow = s.glow
+        surface = s.surface
+        surfaceHi = s.surfaceHi
+    }
     val red = Color.rgb(255, 45, 63)
     val redDark = Color.rgb(160, 12, 32)
     val purple = Color.rgb(150, 80, 245)
