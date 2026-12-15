@@ -158,7 +158,7 @@ class PlayerScreen(private val a: MainActivity) {
 
             override fun onDoubleTap(e: MotionEvent): Boolean {
                 if (locked || !a.flag("g_double")) return true
-                if (e.x < root.width / 2f) seekBy(-10_000, "⏪ 10 s") else seekBy(10_000, "10 s ⏩")
+                if (e.x < root.width / 2f) seekBy(-a.prefs.getInt("seek_seconds", 10)*1000L, "Backward") else seekBy(a.prefs.getInt("seek_seconds", 10)*1000L, "Forward")
                 return true
             }
 
@@ -273,6 +273,7 @@ class PlayerScreen(private val a: MainActivity) {
         title.maxLines = 1
         title.ellipsize = TextUtils.TruncateAt.END
         bar.addView(title, lin(0, WRAP, 1f))
+        bar.addView(a.iconButton("⏮") { a.previousMedia() })
         bar.addView(a.iconButton("⏭") { a.nextMedia() })
         bar.addView(a.iconButton("♪") { a.audioOnly() })
         bar.addView(a.iconButton("CC", 15f) { a.tracks(C.TRACK_TYPE_TEXT) })
@@ -395,7 +396,7 @@ class PlayerScreen(private val a: MainActivity) {
 
     private fun buildCenter() {
         val row = LinearLayout(a).apply { gravity = Gravity.CENTER }
-        row.addView(a.iconButton("↺10", 16f) { seekBy(-10_000, "⏪ 10 s") }, lin(a.dp(56), a.dp(56)))
+        row.addView(a.iconButton("↶", 16f) { seekBy(-a.prefs.getInt("seek_seconds", 10)*1000L, "Backward") }, lin(a.dp(56), a.dp(56)))
         playPause.apply {
             gravity = Gravity.CENTER
             background = shape(Color.argb(150, 0, 0, 0), a.dpf(40f), Theme.accent, a.dp(3))
@@ -403,7 +404,7 @@ class PlayerScreen(private val a: MainActivity) {
             setOnClickListener { togglePlay() }
         }
         row.addView(playPause, lin(a.dp(72), a.dp(72)).apply { setMargins(a.dp(28), 0, a.dp(28), 0) })
-        row.addView(a.iconButton("10↻", 16f) { seekBy(10_000, "10 s ⏩") }, lin(a.dp(56), a.dp(56)))
+        row.addView(a.iconButton("↷", 16f) { seekBy(a.prefs.getInt("seek_seconds", 10)*1000L, "Forward") }, lin(a.dp(56), a.dp(56)))
         controls.addView(row, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
     }
 
@@ -543,7 +544,7 @@ class PlayerScreen(private val a: MainActivity) {
 
     private fun scheduleHide() {
         handler.removeCallbacks(hideControls)
-        handler.postDelayed(hideControls, 4000)
+        handler.postDelayed(hideControls, 5000)
     }
 
     private fun togglePlay() {
