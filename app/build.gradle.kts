@@ -13,5 +13,6 @@ dependencies {
  implementation("androidx.media3:media3-exoplayer-dash:1.5.1")
  implementation("androidx.media3:media3-exoplayer-rtsp:1.5.1")
  implementation("androidx.media3:media3-ui:1.5.1")
+ implementation("org.videolan.android:libvlc-all:3.5.1")
  testImplementation("junit:junit:4.13.2")
 }
