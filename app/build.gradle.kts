@@ -2,7 +2,7 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 android {
  namespace = "online.mraprguild.videoplayer"
  compileSdk = 35
- defaultConfig { applicationId = "online.mraprguild.videoplayer"; minSdk = 23; targetSdk = 34; versionCode = 6; versionName = "2.4.0" }
+ defaultConfig { applicationId = "online.mraprguild.videoplayer"; minSdk = 23; targetSdk = 34; versionCode = 10; versionName = "4.2.0" }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
  kotlinOptions { jvmTarget = "17" }
 }
