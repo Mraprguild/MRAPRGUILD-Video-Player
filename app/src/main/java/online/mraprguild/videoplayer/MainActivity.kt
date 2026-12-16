@@ -746,7 +746,7 @@ class MainActivity : ComponentActivity() {
             "MRAPRGUILD Video Player Pro  v$version",
             "",
             "ENGINE",
-            "AndroidX Media3 ExoPlayer 1.5.1, hardware decoding where the device supports it.",
+            "AndroidX Media3 ExoPlayer 1.5.1 (default, hardware decoding where the device supports it) with VideoLAN LibVLC as an optional second engine.",
             "",
             "PLAYS",
             "Local video and audio, HTTPS and RTSP streams, HLS and DASH, SRT / ASS / VTT subtitles. Dolby, DTS and HDR output depend on your device codecs.",
@@ -763,10 +763,10 @@ class MainActivity : ComponentActivity() {
             "• 5 design styles and 30 accent colours",
             "",
             "INSPIRED BY",
-            "Gesture and zoom controls familiar from MX Player, track and boost options from VLC, hardware-accelerated HD/4K playback like KMPlayer, and library browsing like Nova Video Player. This app is independent and does not use their code.",
+            "Gesture and zoom controls familiar from MX Player, track and boost options from VLC, hardware-accelerated HD/4K playback like KMPlayer, and library browsing like Nova Video Player. Apart from VideoLAN LibVLC, this app does not use code from those players.",
             "",
             "NOT YET BUILT",
-            "VLC fallback engine, background audio service, Cast, downloads, app lock, playlists, A-B repeat.",
+            "Background audio service, Cast, downloads, app lock, playlists, A-B repeat.",
         ).joinToString("\n")
         AlertDialog.Builder(this, R.style.CinemaDialog).setTitle("About & Features").setMessage(text).setPositiveButton("Close", null).show()
     }
