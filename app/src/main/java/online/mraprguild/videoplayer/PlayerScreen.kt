@@ -12,6 +12,7 @@ import android.text.TextUtils
 import android.view.GestureDetector
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -101,7 +102,11 @@ class PlayerScreen(private val a: MainActivity) {
     private val hudText = a.label("", 28f, Color.WHITE, true)
     private val hudFill = View(a)
     private val hudRest = View(a)
+    private val details = a.label("", 11f, Theme.muted)
     private var gestureMode = 0
+    private var zoom = 1f
+    private var longPress = false
+    private var prevSpeed = 1f
     private var brightValue = 0.5f
     private var volumeValue = 0.5f
     private var lastVolume = 0.5f
@@ -144,6 +149,14 @@ class PlayerScreen(private val a: MainActivity) {
 
         val gestures = GestureDetector(a, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent): Boolean = true
+
+            override fun onLongPress(e: MotionEvent) {
+                if (locked || !a.flag("g_long") || gestureMode != 0) return
+                prevSpeed = a.player.playbackParameters.speed
+                a.player.setPlaybackSpeed(2f)
+                longPress = true
+                flash("2× speed")
+            }
 
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
                 if (locked) {
@@ -206,8 +219,18 @@ class PlayerScreen(private val a: MainActivity) {
             }
         })
         val touch = View(a)
+        val scale = ScaleGestureDetector(a, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScale(detector: ScaleGestureDetector): Boolean {
+                zoom = (zoom * detector.scaleFactor).coerceIn(1f, 4f)
+                video.scaleX = zoom
+                video.scaleY = zoom
+                flash("Zoom ${(zoom * 100).roundToInt()}%")
+                return true
+            }
+        })
         touch.setOnTouchListener { _, event ->
-            gestures.onTouchEvent(event)
+            if (!locked && a.flag("g_pinch")) scale.onTouchEvent(event)
+            if (!scale.isInProgress && event.pointerCount == 1) gestures.onTouchEvent(event)
             if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) endGesture()
             true
         }
@@ -272,7 +295,12 @@ class PlayerScreen(private val a: MainActivity) {
         bar.addView(a.iconButton("←") { back() })
         title.maxLines = 1
         title.ellipsize = TextUtils.TruncateAt.END
-        bar.addView(title, lin(0, WRAP, 1f))
+        val titles = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        titles.addView(title)
+        details.maxLines = 1
+        details.ellipsize = TextUtils.TruncateAt.END
+        titles.addView(details)
+        bar.addView(titles, lin(0, WRAP, 1f))
         bar.addView(a.iconButton("⏮") { a.previousMedia() })
         bar.addView(a.iconButton("⏭") { a.nextMedia() })
         bar.addView(a.iconButton("♪") { a.audioOnly() })
@@ -280,58 +308,6 @@ class PlayerScreen(private val a: MainActivity) {
         bar.addView(a.iconButton("ⓘ") { setInfoVisible(info.root.visibility != View.VISIBLE) })
         bar.addView(a.iconButton("⚙") { a.showPlayerSettings() })
         controls.addView(bar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
-    }
-
-    private fun buildSliders() {
-        brightness.onChange = { v ->
-            brightValue = v.coerceAtLeast(0.01f)
-            setBrightness(brightValue)
-        }
-        volumeSlider.onChange = { v ->
-            volumeValue = v
-            setVolume(v)
-        }
-        fun column(glyph: TextView, pct: TextView, slider: VerticalSlider, gravity: Int, marginStart: Int, marginEnd: Int) {
-            val box = LinearLayout(a).apply {
-                orientation = LinearLayout.VERTICAL
-                this.gravity = Gravity.CENTER_HORIZONTAL
-            }
-            glyph.apply {
-                this.gravity = Gravity.CENTER
-                minWidth = a.dp(44)
-                minHeight = a.dp(36)
-                isClickable = true
-            }
-            box.addView(glyph)
-            box.addView(slider, lin(a.dp(36), a.dp(130)))
-            box.addView(pct)
-            controls.addView(box, FrameLayout.LayoutParams(WRAP, WRAP, gravity).apply { setMargins(marginStart, 0, marginEnd, 0) })
-        }
-        val sun = a.label("☀", 18f, Color.WHITE).apply {
-            setOnClickListener {
-                val params = a.window.attributes
-                params.screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-                a.window.attributes = params
-                brightValue = currentBrightness()
-                brightness.value = brightValue
-                brightnessPct.text = "${(brightValue * 100).roundToInt()}%"
-                flash("Auto brightness")
-            }
-        }
-        val speaker = a.label("🔊", 18f, Color.WHITE).apply {
-            setOnClickListener {
-                if (volumeValue > 0f) {
-                    lastVolume = volumeValue
-                    volumeValue = 0f
-                } else {
-                    volumeValue = lastVolume.coerceAtLeast(0.2f)
-                }
-                setVolume(volumeValue)
-                text = if (volumeValue <= 0f) "🔇" else "🔊"
-            }
-        }
-        column(sun, brightnessPct, brightness, Gravity.START or Gravity.CENTER_VERTICAL, a.dp(14), 0)
-        column(speaker, volumePct, volumeSlider, Gravity.END or Gravity.CENTER_VERTICAL, 0, a.dp(14))
     }
 
     private fun currentBrightness(): Float {
@@ -386,6 +362,11 @@ class PlayerScreen(private val a: MainActivity) {
     }
 
     private fun endGesture() {
+        if (longPress) {
+            a.player.setPlaybackSpeed(prevSpeed)
+            longPress = false
+            feedback.visibility = View.GONE
+        }
         if (gestureMode == 3) a.player.seekTo(seekTarget)
         if (gestureMode != 0) {
             handler.removeCallbacks(hideHud)
@@ -458,6 +439,9 @@ class PlayerScreen(private val a: MainActivity) {
         locked = false
         unlock.visibility = View.GONE
         setInfoVisible(showInfo)
+        zoom = 1f
+        video.scaleX = 1f
+        video.scaleY = 1f
         brightValue = currentBrightness()
         brightness.value = brightValue
         brightnessPct.text = "${(brightValue * 100).roundToInt()}%"
@@ -618,6 +602,13 @@ class PlayerScreen(private val a: MainActivity) {
             quality?.let { badges.addView(a.badge(it, Theme.gold), lin(WRAP, WRAP).apply { setMargins(0, 0, a.dp(6), 0) }) }
             if (hdr) badges.addView(a.badge("HDR", Theme.gold))
         }
+        val parts = mutableListOf<String>()
+        quality?.let { parts.add(it) }
+        if (hdr) parts.add("HDR")
+        if (format != null && format.frameRate > 0f) parts.add("${format.frameRate.roundToInt()} FPS")
+        p.audioFormat?.let { parts.add(PlaybackMath.audioCodec(it.sampleMimeType) + " " + PlaybackMath.channels(it.channelCount)) }
+        if (p.playbackParameters.speed != 1f) parts.add("${p.playbackParameters.speed}×")
+        details.text = parts.joinToString("  •  ")
         syncVolume(force = false)
         if (info.root.visibility == View.VISIBLE) info.update(p)
     }

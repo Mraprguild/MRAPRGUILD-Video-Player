@@ -96,6 +96,7 @@ class SettingsScreen(private val a: MainActivity) {
             },
             Row("◎", "Online & Network", "HLS, DASH, RTSP (HTTPS only)") { a.askStream() },
             Row("♥", "Theme & Interface", "5 design styles, 30 accent colours") { a.theme() },
+            Row("ⓘ", "About & Features", "Engine, formats, supported features") { a.showAbout() },
             Row("✱", "Advanced", "Info, Sleep timer, App settings") {
                 a.menu(
                     "Advanced",
